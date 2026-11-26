@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V Manage U</title>
+<script>document.documentElement.dataset.theme=localStorage.getItem('gymtheme')||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light')</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--tx:#111827;--mu:#6b7280;--bd:#e5e7eb;--pr:#e11d48;--sb:#111827;--ok:#059669;--wa:#d97706;--er:#dc2626;--th:#f9fafb;--inp:#fff;--bok:#d1fae5;--bwa:#fef3c7;--ber:#fee2e2}
+[data-theme=dark]{--bg:#0b1120;--card:#111827;--tx:#f3f4f6;--mu:#9ca3af;--bd:#243041;--sb:#020617;--ok:#34d399;--wa:#fbbf24;--er:#f87171;--th:#0f172a;--inp:#0b1220;--bok:#064e3b;--bwa:#78350f;--ber:#7f1d1d;color-scheme:dark}
+*{box-sizing:border-box;margin:0;font-family:Inter,Segoe UI,Roboto,Arial,sans-serif}
+body{background:var(--bg);color:var(--tx);display:flex;min-height:100vh;font-size:14px}
+aside{width:230px;background:var(--sb);color:#d1d5db;padding:22px 14px;position:fixed;top:0;bottom:0;display:flex;flex-direction:column;gap:4px}
+aside h1{font-size:18px;color:#fff;padding:0 10px 18px;letter-spacing:.5px}
+aside h1 span{color:var(--pr)}
+aside button{background:none;border:0;color:inherit;text-align:left;padding:11px 12px;border-radius:8px;cursor:pointer;font-size:14px}
+aside button:hover{background:#1f2937}aside button.on{background:var(--pr);color:#fff}
+main{margin-left:230px;flex:1;padding:28px;max-width:1300px}
+h2{font-size:22px;margin-bottom:18px}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:22px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px}
+.stat b{display:block;font-size:26px;margin-top:6px}.stat small{color:var(--mu)}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden;border:1px solid var(--bd)}
+th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--bd);white-space:nowrap}
+th{background:var(--th);font-size:12px;text-transform:uppercase;color:var(--mu);letter-spacing:.5px}
+.tw{overflow-x:auto;border-radius:12px}
+.btn{background:var(--pr);color:#fff;border:0;padding:9px 15px;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600}
+.btn.s{background:var(--inp);color:var(--tx);border:1px solid var(--bd)}.btn.d{background:var(--er)}
+.btn.x{padding:5px 9px;font-size:12px;margin-right:3px}
+input,select,textarea{padding:9px 11px;border:1px solid var(--bd);border-radius:8px;font-size:14px;background:var(--inp);color:var(--tx);width:100%}
+.f{display:flex;gap:10px;flex-wrap:wrap}.f input,.f select{width:auto;min-width:170px}
+.badge{padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600}
+.Active,.Allowed{background:var(--bok);color:var(--ok)}.Expired{background:var(--bwa);color:var(--wa)}.Blocked,.Denied{background:var(--ber);color:var(--er)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
+.modal.on{display:flex}.box{background:var(--card);color:var(--tx);border-radius:14px;padding:24px;width:100%;max-width:560px;max-height:92vh;overflow:auto}
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.fg label{font-size:12px;color:var(--mu);display:block;margin-bottom:4px}.fg .w{grid-column:1/3}
+#toast{position:fixed;bottom:22px;right:22px;background:var(--sb);color:#fff;padding:12px 18px;border-radius:8px;display:none;z-index:99}
+.big{font-size:22px;text-align:center;padding:22px;border-radius:12px;margin-top:14px;font-weight:700}
+#login{position:fixed;inset:0;background:var(--sb);display:flex;align-items:center;justify-content:center;z-index:50}
+#login .box{max-width:400px}#login h1{margin-bottom:6px}#login p{color:var(--mu);margin-bottom:14px}#login input{margin-bottom:10px}
+#login h1{font-size:22px}.lk{display:flex;justify-content:space-between;margin-top:14px;font-size:13px}.lk a{color:var(--pr);cursor:pointer}
+#who{margin-top:auto;padding:12px;font-size:12px;color:#9ca3af;border-top:1px solid #1f2937;word-break:break-all;line-height:1.6}
+#bar{position:fixed;top:0;left:0;height:3px;background:var(--pr);width:0;z-index:99;transition:width .5s}#bar.on{width:85%}
+.chart{display:flex;align-items:flex-end;gap:14px;height:170px;padding-top:10px}.chart div{flex:1;text-align:center;font-size:11px;color:var(--mu)}.chart i{display:block;background:var(--pr);border-radius:6px 6px 0 0;margin-bottom:6px;min-height:2px}
+@media(max-width:800px){aside{position:static;width:100%;flex-direction:row;flex-wrap:wrap}main{margin:0;padding:16px}body{flex-direction:column}aside h1{width:100%}}
+</style>
+</head>
+<body>
+<div id="login"><button class="btn s thm" style="position:absolute;top:16px;right:16px" onclick="toggleTheme()"></button><div class="box"></div></div>
+
+<aside>
+  <h1>V Manage <span>U</span></h1>
+  <button data-v="dash" class="on">Dashboard</button>
+  <button data-v="mem">Members</button>
+  <button data-v="bill">Billing</button>
+  <button data-v="att">Attendance</button>
+  <button data-v="expn" id="nav-expn" style="display:none">Expenses</button>
+  <button data-v="staff" id="nav-staff" style="display:none">Staff</button>
+  <button data-v="set">Account</button>
+  <button class="thm" onclick="toggleTheme()" style="margin-top:auto"></button>
+  <div id="who" style="margin-top:0"></div>
+</aside>
+<main id="main"></main>
+
+<div class="modal" id="m1"><div class="box">
+  <h2 id="m1t">Member</h2>
+  <div class="fg">
+    <div><label>Full name</label><input id="f-Name"></div>
+    <div><label>Phone</label><input id="f-Phone"></div>
+    <div><label>Email (for reminders)</label><input id="f-Email" type="email"></div>
+    <div><label>Gender</label><select id="f-Gender"><option>Male</option><option>Female</option></select></div>
+    <div><label>Plan</label><select id="f-Plan" onchange="planCh()"></select></div>
+    <div><label>Fee</label><input id="f-Fee" type="number"></div>
+    <div><label>Joined</label><input id="f-Joined" type="date"></div>
+    <div><label>Expiry date</label><input id="f-Expiry" type="date"></div>
+    <div><label>Access</label><select id="f-Access"><option>ON</option><option>OFF</option></select></div>
+    <div class="w"><label>Notes</label><textarea id="f-Notes" rows="2"></textarea></div>
+  </div>
+  <button class="btn" onclick="saveMember()">Save</button> <button class="btn s" onclick="closeM('m1')">Cancel</button>
+</div></div>
+
+<div class="modal" id="m2"><div class="box" id="m2b"></div></div>
+<div id="toast"></div><div id="bar"></div>
+
+<script>
+const PLANS={Monthly:1,Quarterly:3,'Half-Yearly':6,Yearly:12};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function applyTheme(t){document.documentElement.dataset.theme=t;localStorage.setItem('gymtheme',t);document.querySelectorAll('.thm').forEach(b=>b.textContent=t==='dark'?'Light mode':'Dark mode')}
+function toggleTheme(){applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark')}
+applyTheme(document.documentElement.dataset.theme);
+const API_URL='https://script.google.com/macros/s/AKfycbwl3_62Ji8mLGL0bdMDZbjeU6XgXm-dY4bVzVPm2A473t4hfq6iz4j4x_nmVme7oQtTGw/exec';/* provider: yahan client ka Web app URL likh dein, to login par URL nahi poocha jayega */
+const G=()=>D.gym||'Gym';
+let A={},S=JSON.parse(localStorage.getItem('gymcfg')||'{}'),D={Members:[],Bills:[],Attendance:[],Expenses:[],settings:{}},V='dash',editId='';
+
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2800)}
+async function api(a,p={},pub=false){
+  const url=API_URL||S.url;if(!url)throw new Error('Web app URL is required');
+  $('#bar').classList.add('on');let j;
+  try{const r=await fetch(url,{method:'POST',body:JSON.stringify({action:a,token:pub?'':S.tok,...p})});j=await r.json()}
+  catch(e){throw new Error('Network error. Check your internet connection')}finally{$('#bar').classList.remove('on')}
+  if(j.error==='SESSION'){logout();throw new Error('Session expired. Please sign in again')}
+  if(j.error)throw new Error(j.error);return j;
+}
+function save(){localStorage.setItem('gymcfg',JSON.stringify(S))}
+async function load(){try{D=await api('getAll');S.role=D.me.role;S.email=D.me.email;save();shell();render()}catch(e){toast('Error: '+e.message)}}
+function logout(){S={url:S.url};save();$('#login').style.display='flex';authUI('in')}
+function shell(){
+  ['staff','expn'].forEach(k=>$('#nav-'+k).style.display=S.role==='Owner'?'block':'none');
+  $('#who').innerHTML=esc(S.email)+'<br><b>'+esc(S.role)+'</b>'+(D.license?'<br>Plan valid until '+D.license:'');
+}
+function authUI(v,msg=''){
+  const T={in:'Sign in',up:'Create account',otp:'Verify your email',fg:'Forgot password',rs:'Reset password'};
+  const I=(id,ph,ty='text',val='')=>`<input id="${id}" type="${ty}" placeholder="${ph}" value="${esc(val)}">`;
+  const B=(fn,t)=>`<button class="btn" style="width:100%" onclick="${fn}">${t}</button>`;
+  const L=(...x)=>`<div class="lk">${x.map(([k,t])=>`<a onclick="authUI('${k}')">${t}</a>`).join('')}</div>`;
+  const U=API_URL?'':I('a-u','Web app URL','text',S.url||'');
+  const E=I('a-e','Email','email',A.email||'');
+  let h='';
+  if(v==='in')h=U+E+I('a-p','Password','password')+B('doLogin()','Sign in')+L(['fg','Forgot password'],['up','Create account']);
+  if(v==='up')h=U+E+I('a-p','Create password (minimum 8 characters)','password')+I('a-p2','Confirm password','password')+B('doReg()','Submit')+L(['in','Back to sign in']);
+  if(v==='otp')h=`<p>Enter the 6 digit code sent to ${esc(A.email)}</p>`+I('a-c','Verification code')+B('doVerify()','Verify and create account')+L(['in','Back to sign in']);
+  if(v==='fg')h=U+E+B('doForgot()','Send code')+L(['in','Back to sign in']);
+  if(v==='rs')h=`<p>Enter the code sent to ${esc(A.email)}</p>`+I('a-c','Verification code')+I('a-p','New password (minimum 8 characters)','password')+I('a-p2','Confirm new password','password')+B('doReset()','Reset password')+L(['in','Back to sign in']);
+  $('#login .box').innerHTML=`<h1>${T[v]}</h1><p>${esc(msg)||'V Manage U'}</p>${h}`;
+}
+const val=id=>($('#'+id)?.value||'').trim();
+function pre(){const u=$('#a-u');if(u&&u.value.trim()){S.url=u.value.trim();save()}A.email=val('a-e').toLowerCase()||A.email}
+async function act(fn){try{pre();await fn()}catch(e){toast(e.message)}}
+function pwOK(){if($('#a-p').value.length<8)throw new Error('Password must be at least 8 characters');if($('#a-p').value!==$('#a-p2').value)throw new Error('Passwords do not match')}
+function start(r){S.tok=r.token;S.email=r.email;S.role=r.role;save();$('#login').style.display='none';load()}
+const doLogin=()=>act(async()=>start(await api('login',{email:A.email,password:$('#a-p').value},true)));
+const doReg=()=>act(async()=>{pwOK();await api('register',{email:A.email,password:$('#a-p').value},true);authUI('otp','Code sent to your email')});
+const doVerify=()=>act(async()=>start(await api('verifyRegister',{email:A.email,code:val('a-c')},true)));
+const doForgot=()=>act(async()=>{await api('forgot',{email:A.email},true);authUI('rs','If the account exists, a code has been sent')});
+const doReset=()=>act(async()=>{pwOK();await api('reset',{email:A.email,code:val('a-c'),password:$('#a-p').value},true);authUI('in','Password updated. Please sign in')});
+function status(m){return m.Access==='OFF'?'Blocked':(m.Expiry&&m.Expiry<today()?'Expired':'Active')}
+function days(d){return Math.ceil((new Date(d)-new Date(today()))/864e5)}
+function closeM(i){$('#'+i).classList.remove('on')}
+document.querySelectorAll('aside button[data-v]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('aside button[data-v]').forEach(x=>x.classList.remove('on'));b.classList.add('on');V=b.dataset.v;render()});
+
+function render(){({dash,mem,bill,att,expn,staff,set})[V]()}
+
+const money=n=>(D.settings.Currency?D.settings.Currency+' ':'')+Number(n||0).toLocaleString();
+const mk=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+function dash(){
+  const M=D.Members,O=S.role==='Owner',ym=today().slice(0,7),cnt=s=>M.filter(m=>status(m)===s).length;
+  const rev=k=>D.Bills.filter(b=>b.Date.startsWith(k)).reduce((s,b)=>s+Number(b.Total),0),ex=k=>D.Expenses.filter(e=>e.Date.startsWith(k)).reduce((s,e)=>s+Number(e.Amount),0);
+  const ks=[...Array(6)].map((_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-5+i);return mk(d)}),vs=ks.map(rev),mx=Math.max(...vs,1);
+  const soon=M.filter(m=>m.Expiry&&days(m.Expiry)>=0&&days(m.Expiry)<=7&&m.Access!=='OFF').sort((x,y)=>x.Expiry.localeCompare(y.Expiry));
+  const due=M.filter(m=>status(m)==='Expired').sort((x,y)=>y.Expiry.localeCompare(x.Expiry)).slice(0,15);
+  const tb=L=>`<div class="tw"><table><tr><th>ID</th><th>Name</th><th>Phone</th><th>Expiry</th><th>Days</th><th></th></tr>${L.map(m=>`<tr><td>${m.ID}</td><td>${esc(m.Name)}</td><td>${esc(m.Phone)}</td><td>${m.Expiry}</td><td>${days(m.Expiry)}</td><td><button class="btn s x" onclick="wa('${m.ID}')">WhatsApp</button><button class="btn x" onclick="goBill('${m.ID}')">Bill</button></td></tr>`).join('')||'<tr><td colspan="6">Nothing here</td></tr>'}</table></div>`;
+  const st=(l,v,c='')=>`<div class="card stat"><small>${l}</small><b style="color:${c}">${v}</b></div>`;
+  $('#main').innerHTML=`<h2>${esc(G())} - Dashboard</h2><div class="grid">${st('Total members',M.length)}${st('Active',cnt('Active'),'var(--ok)')}${st('Expired',cnt('Expired'),'var(--wa)')}${st('Blocked',cnt('Blocked'),'var(--er)')}${st('New this month',M.filter(m=>m.Joined.startsWith(ym)).length)}${st('Check-ins today',D.Attendance.filter(x=>x.Date===today()&&x.Result==='Allowed').length)}
+  ${O?st('Revenue this month',money(rev(ym)))+st('Expenses this month',money(ex(ym)))+st('Profit this month',money(rev(ym)-ex(ym)),rev(ym)-ex(ym)<0?'var(--er)':'var(--ok)'):''}</div>
+  ${O?`<div class="card" style="margin-bottom:22px"><small style="color:var(--mu)">Revenue - last 6 months</small><div class="chart">${ks.map((k,i)=>`<div><i style="height:${vs[i]/mx*110}px"></i>${k.slice(5)}<br>${vs[i]?Number(vs[i]).toLocaleString():''}</div>`).join('')}</div></div>`:''}
+  <h3 style="margin-bottom:10px">Expiring in next 7 days</h3>${tb(soon)}<h3 style="margin:22px 0 10px">Expired - payment pending</h3>${tb(due)}`;
+}
+
+function mem(){
+  $('#main').innerHTML=`<div class="top"><h2 style="margin:0">Members</h2><div class="f">
+  <input id="q" placeholder="Search name, phone, ID" oninput="memRows()">
+  <select id="sf" onchange="memRows()"><option value="">All status</option><option>Active</option><option>Expired</option><option>Blocked</option></select>
+  <button class="btn" onclick="openM()">Add member</button>
+  <button class="btn s" onclick="impPick()">Import</button><button class="btn s" onclick="tpl()">Template</button><button class="btn s" onclick="expMem('xlsx')">Excel</button><button class="btn s" onclick="expMem('pdf')">PDF</button></div></div>
+  <div class="tw"><table><thead><tr><th>ID</th><th>Name</th><th>Phone</th><th>Plan</th><th>Joined</th><th>Expiry</th><th>Status</th><th>Actions</th></tr></thead><tbody id="mb"></tbody></table></div>`;
+  memRows();
+}
+function filtered(){
+  const q=($('#q')?.value||'').toLowerCase(),f=$('#sf')?.value||'';
+  return D.Members.filter(m=>(!q||(m.Name+m.Phone+m.ID).toLowerCase().includes(q))&&(!f||status(m)===f));
+}
+function memRows(){
+  $('#mb').innerHTML=filtered().map(m=>{const s=status(m);return`<tr><td>${m.ID}</td><td>${esc(m.Name)}</td><td>${esc(m.Phone)}</td><td>${m.Plan}</td><td>${m.Joined}</td><td>${m.Expiry}</td>
+  <td><span class="badge ${s}">${s}</span></td><td>
+  <button class="btn s x" onclick="openM('${m.ID}')">Edit</button>
+  <button class="btn s x" onclick="toggle('${m.ID}','${m.Access}')">${m.Access==='OFF'?'Unblock':'Block'}</button>
+  <button class="btn s x" onclick="hist('${m.ID}')">History</button>
+  <button class="btn s x" onclick="wa('${m.ID}')">WhatsApp</button>
+  <button class="btn x" onclick="goBill('${m.ID}')">Bill</button>
+  ${S.role==='Owner'?`<button class="btn d x" onclick="del('${m.ID}')">Delete</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="8">No members found</td></tr>';
+}
+function openM(id=''){
+  editId=id;const m=D.Members.find(x=>x.ID===id)||{Gender:'Male',Plan:'Monthly',Access:'ON',Joined:today(),Fee:'',Expiry:'',Notes:''};
+  $('#f-Plan').innerHTML=Object.keys(PLANS).map(p=>`<option>${p}</option>`).join('');
+  $('#m1t').textContent=id?'Edit member '+id:'Add member';
+  ['Name','Phone','Email','Gender','Plan','Fee','Joined','Expiry','Access','Notes'].forEach(k=>$('#f-'+k).value=m[k]||'');
+  if(!id)planCh();$('#m1').classList.add('on');
+}
+async function saveMember(){
+  const m={ID:editId};['Name','Phone','Email','Gender','Plan','Fee','Joined','Expiry','Access','Notes'].forEach(k=>m[k]=$('#f-'+k).value);
+  if(!m.Name)return toast('Name is required');
+  if(!editId&&m.Phone&&D.Members.some(x=>x.Phone===m.Phone)&&!confirm('A member with this phone number already exists. Add anyway?'))return;
+  try{await api('saveMember',{member:m});closeM('m1');toast('Saved');await load()}catch(e){toast(e.message)}
+}
+async function toggle(id,a){await api('setAccess',{id,access:a==='OFF'?'ON':'OFF'});toast('Access updated');load()}
+async function del(id){if(!confirm('Delete member '+id+'? This is logged in the Log sheet.'))return;await api('deleteMember',{id});toast('Deleted');load()}
+function hist(id){
+  const m=D.Members.find(x=>x.ID===id),b=D.Bills.filter(x=>x.MemberID===id),a=D.Attendance.filter(x=>x.MemberID===id).slice(-15).reverse();
+  $('#m2b').innerHTML=`<h2>${esc(m.Name)} - Record</h2><p style="color:var(--mu);margin-bottom:12px">${m.ID} | ${esc(m.Phone)} | Joined ${m.Joined} | Expiry ${m.Expiry}</p>
+  <h3>Payments</h3><div class="tw"><table><tr><th>Bill</th><th>Date</th><th>Plan</th><th>Total</th><th>Valid to</th></tr>${b.map(x=>`<tr><td>${x.BillNo}</td><td>${x.Date}</td><td>${x.Plan}</td><td>${x.Total}</td><td>${x.To}</td></tr>`).join('')||'<tr><td colspan="5">No payments</td></tr>'}</table></div>
+  <h3 style="margin-top:14px">Last visits</h3><div class="tw"><table><tr><th>Date</th><th>Time</th><th>Result</th></tr>${a.map(x=>`<tr><td>${x.Date}</td><td>${x.Time}</td><td>${x.Result}</td></tr>`).join('')||'<tr><td colspan="3">No visits</td></tr>'}</table></div>
+  <br><button class="btn s" onclick="closeM('m2')">Close</button>`;
+  $('#m2').classList.add('on');
+}
+function expMem(t){
+  const rows=filtered().map(m=>[m.ID,m.Name,m.Phone,m.Gender,m.Plan,m.Joined,m.Expiry,status(m)]),h=['ID','Name','Phone','Gender','Plan','Joined','Expiry','Status'];
+  if(t==='xlsx'){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h,...rows]),'Members');XLSX.writeFile(wb,'members.xlsx')}
+  else{const d=new jspdf.jsPDF();d.setFontSize(16);d.text(G()+' - Members',14,16);d.autoTable({head:[h],body:rows,startY:22,headStyles:{fillColor:[17,24,39]}});d.save('members.pdf')}
+}
+
+function bill(sel=''){
+  $('#main').innerHTML=`<h2>Billing</h2><div class="card" style="margin-bottom:20px"><div class="fg" style="grid-template-columns:repeat(3,1fr)">
+  <div><label>Member</label><select id="b-m">${D.Members.map(m=>`<option value="${m.ID}" ${m.ID===sel?'selected':''}>${m.ID} - ${esc(m.Name)}</option>`).join('')}</select></div>
+  <div><label>Plan</label><select id="b-p">${Object.keys(PLANS).map(p=>`<option>${p}</option>`).join('')}</select></div>
+  <div><label>Amount</label><input id="b-a" type="number"></div>
+  <div><label>Discount</label><input id="b-d" type="number" value="0"></div>
+  <div><label>Payment method</label><select id="b-x"><option>Cash</option><option>Card</option><option>Bank transfer</option><option>Mobile wallet</option></select></div>
+  <div style="align-self:end"><button class="btn" style="width:100%" onclick="mkBill()">Generate bill</button></div></div>
+  <small style="color:var(--mu)">Generating a bill extends the member expiry and switches access ON automatically.</small></div>
+  <div class="top"><h3>All bills</h3><button class="btn s" onclick="expBills()">Export all to Excel</button></div>
+  <div class="tw"><table><tr><th>Bill</th><th>Date</th><th>Member</th><th>Plan</th><th>Total</th><th>Method</th><th>Valid to</th><th>Download</th></tr>
+  ${[...D.Bills].reverse().map(b=>`<tr><td>${b.BillNo}</td><td>${b.Date}</td><td>${esc(b.Name)}</td><td>${b.Plan}</td><td>${b.Total}</td><td>${b.Method}</td><td>${b.To}</td>
+  <td><button class="btn s x" onclick="invPdf('${b.BillNo}')">PDF</button><button class="btn s x" onclick="invXls('${b.BillNo}')">Excel</button></td></tr>`).join('')||'<tr><td colspan="8">No bills yet</td></tr>'}</table></div>`;
+  const fee=()=>{const m=D.Members.find(x=>x.ID===$('#b-m').value);if(m){$('#b-p').value=m.Plan||'Monthly';$('#b-a').value=m.Fee||''}};
+  $('#b-m').onchange=fee;$('#b-p').onchange=()=>{const f=fees()[$('#b-p').value];if(f)$('#b-a').value=f};fee();
+}
+function goBill(id){V='bill';document.querySelectorAll('aside button[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v==='bill'));bill(id)}
+async function mkBill(){
+  const p=$('#b-p').value;if(!$('#b-m').value||!$('#b-a').value)return toast('Select member and amount');
+  try{const r=await api('saveBill',{id:$('#b-m').value,plan:p,months:PLANS[p],amount:$('#b-a').value,discount:$('#b-d').value,method:$('#b-x').value});
+    toast('Bill '+r.bill.BillNo+' created');await load();invPdf(r.bill.BillNo)}catch(e){toast(e.message)}
+}
+function invPdf(no){
+  const b=D.Bills.find(x=>x.BillNo===no),m=D.Members.find(x=>x.ID===b.MemberID)||{},d=new jspdf.jsPDF();
+  d.setFillColor(17,24,39);d.rect(0,0,210,32,'F');d.setTextColor(255);d.setFontSize(20);d.text(G().toUpperCase(),14,15);d.setFontSize(10);d.text('Membership Invoice',14,23);d.text([D.settings.Address,D.settings.Phone].filter(Boolean).join(' | '),14,29);
+  d.setTextColor(0);d.setFontSize(11);d.text('Invoice: '+b.BillNo,140,45);d.text('Date: '+b.Date,140,52);
+  d.text('Billed to',14,45);d.setFontSize(13);d.text(b.Name,14,52);d.setFontSize(10);d.text('Member ID: '+b.MemberID,14,58);d.text('Phone: '+(m.Phone||'-'),14,64);
+  d.autoTable({startY:74,head:[['Description','Period','Amount']],body:[[b.Plan+' membership',b.From+' to '+b.To,b.Amount]],headStyles:{fillColor:[225,29,72]}});
+  let y=d.lastAutoTable.finalY+10;d.text('Discount: '+b.Discount,140,y);d.setFontSize(13);d.text('Total: '+money(b.Total),140,y+8);d.setFontSize(10);d.text('Payment method: '+b.Method,14,y);
+  d.text('Thank you for being a member.',14,y+30);d.save(no+'.pdf');
+}
+function invXls(no){
+  const b=D.Bills.find(x=>x.BillNo===no),wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([[G()],['Invoice',b.BillNo],['Date',b.Date],['Member',b.Name],['Member ID',b.MemberID],['Plan',b.Plan],['From',b.From],['To',b.To],['Amount',b.Amount],['Discount',b.Discount],['Total',b.Total],['Method',b.Method]]),'Invoice');
+  XLSX.writeFile(wb,no+'.xlsx');
+}
+function expBills(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.Bills),'Bills');XLSX.writeFile(wb,'bills.xlsx')}
+
+function att(){
+  const t=D.Attendance.filter(x=>x.Date===today()).reverse();
+  $('#main').innerHTML=`<h2>Attendance and Access Check</h2><div class="card"><div class="f"><input id="a-id" placeholder="Enter Member ID (e.g. M1001)" style="min-width:260px" onkeydown="if(event.key==='Enter')chk()"><button class="btn" onclick="chk()">Check in</button></div><div id="a-r"></div></div>
+  <h3 style="margin:20px 0 10px">Today</h3><div class="tw"><table><tr><th>Time</th><th>ID</th><th>Name</th><th>Result</th></tr>${t.map(x=>`<tr><td>${x.Time}</td><td>${x.MemberID}</td><td>${esc(x.Name)}</td><td><span class="badge ${x.Result.split(' ')[0]}">${x.Result}</span></td></tr>`).join('')||'<tr><td colspan="4">No check-ins today</td></tr>'}</table></div>`;
+}
+async function chk(){
+  let id=$('#a-id').value.trim().toUpperCase();if(!id)return;
+  const fm=D.Members.find(m=>m.ID===id||m.Phone===$('#a-id').value.trim());if(fm)id=fm.ID;
+  try{const r=await api('checkin',{id});const c=r.result.split(' ')[0];
+    $('#a-r').innerHTML=`<div class="big badge ${c}" style="display:block">${r.result}${r.name?' - '+esc(r.name):''}</div>`;await load2()}catch(e){toast(e.message)}
+}
+async function load2(){const r=$('#a-r').innerHTML;D=await api('getAll');att();$('#a-r').innerHTML=r}
+
+async function staff(){
+  try{
+    const r=await api('listStaff'),bc={Active:'Active',Invited:'Expired',Disabled:'Blocked'};
+    $('#main').innerHTML=`<h2>Staff Accounts</h2><div class="card" style="margin-bottom:18px"><div class="f"><input id="st-e" type="email" placeholder="Staff email" style="min-width:280px"><button class="btn" onclick="addStaff()">Add staff</button></div>
+    <small style="color:var(--mu)">The staff member opens this website, chooses Create account with this email, sets a password and enters the code received by email.</small></div>
+    <div class="tw"><table><tr><th>Email</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr>${r.Staff.map(u=>`<tr><td>${esc(u.Email)}</td><td>${u.Role}</td><td><span class="badge ${bc[u.Status]}">${u.Status}</span></td><td>${u.Created}</td><td>${u.Role==='Owner'?'':(u.Status==='Invited'?'':`<button class="btn s x" onclick="stSet('${u.Email}','${u.Status==='Active'?'Disabled':'Active'}')">${u.Status==='Active'?'Disable':'Enable'}</button>`)+`<button class="btn d x" onclick="stDel('${u.Email}')">Remove</button>`}</td></tr>`).join('')}</table></div>`;
+  }catch(e){toast(e.message)}
+}
+async function addStaff(){try{await api('addStaff',{email:$('#st-e').value});toast('Staff added');staff()}catch(e){toast(e.message)}}
+async function stSet(email,status){try{await api('setStaffStatus',{email,status});staff()}catch(e){toast(e.message)}}
+async function stDel(email){if(!confirm('Remove '+email+'?'))return;try{await api('removeStaff',{email});staff()}catch(e){toast(e.message)}}
+function fees(){try{return JSON.parse(D.settings.Fees||'{}')}catch(e){return{}}}
+function addM(d,n){const x=new Date(d+'T00:00:00');x.setMonth(x.getMonth()+n);return mk(x)+'-'+String(x.getDate()).padStart(2,'0')}
+function planCh(){const p=$('#f-Plan').value,f=fees()[p];if(f)$('#f-Fee').value=f;if(!editId&&$('#f-Joined').value)$('#f-Expiry').value=addM($('#f-Joined').value,PLANS[p])}
+function wa(id){
+  const m=D.Members.find(x=>x.ID===id);let p=String(m.Phone||'').replace(/\D/g,'');if(!p)return toast('No phone number');
+  if(p[0]==='0')p=(D.settings.CC||'92')+p.slice(1);
+  const msg=`Assalam o Alaikum ${m.Name}, your ${G()} membership ${status(m)==='Active'?'expires on':'expired on'} ${m.Expiry}. Please renew to continue. Thank you.`;
+  window.open('https://wa.me/'+p+'?text='+encodeURIComponent(msg),'_blank');
+}
+function tpl(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Name','Phone','Email','Gender','Plan','Fee','Joined','Expiry','Notes'],['Ali Khan','03001234567','ali@mail.com','Male','Monthly',5000,'2026-11-01','2026-12-01','']]),'Members');XLSX.writeFile(wb,'members_template.xlsx')}
+function impPick(){
+  const i=document.createElement('input');i.type='file';i.accept='.xlsx,.xls,.csv';
+  i.onchange=async()=>{try{
+    const wb=XLSX.read(await i.files[0].arrayBuffer(),{cellDates:true}),rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+    const dt=v=>v instanceof Date?v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0')+'-'+String(v.getDate()).padStart(2,'0'):String(v||'').slice(0,10);
+    const list=rows.map(r=>({Name:String(r.Name||'').trim(),Phone:String(r.Phone||''),Email:String(r.Email||''),Gender:r.Gender||'Male',Plan:r.Plan||'Monthly',Fee:r.Fee||'',Joined:dt(r.Joined)||today(),Expiry:dt(r.Expiry),Notes:String(r.Notes||'')})).filter(m=>m.Name);
+    if(!list.length)return toast('No valid rows. Use the Template button for the correct columns');
+    if(!confirm('Import '+list.length+' members?'))return;
+    await api('importMembers',{members:list});toast(list.length+' members imported');load();
+  }catch(e){toast(e.message)}};i.click();
+}
+function expn(){
+  const ym=today().slice(0,7),L=[...D.Expenses].reverse(),tot=D.Expenses.filter(e=>e.Date.startsWith(ym)).reduce((s,e)=>s+Number(e.Amount),0);
+  $('#main').innerHTML=`<h2>Expenses</h2><div class="card" style="margin-bottom:18px"><div class="f"><input id="e-d" type="date" value="${today()}"><select id="e-c">${['Rent','Salaries','Electricity','Equipment','Maintenance','Marketing','Other'].map(c=>`<option>${c}</option>`).join('')}</select><input id="e-a" type="number" placeholder="Amount"><input id="e-n" placeholder="Note" style="min-width:240px"><button class="btn" onclick="addExp()">Add expense</button></div></div>
+  <div class="top"><span style="color:var(--mu)">This month total: <b>${money(tot)}</b></span><button class="btn s" onclick="expX()">Export Excel</button></div>
+  <div class="tw"><table><tr><th>Date</th><th>Category</th><th>Amount</th><th>Note</th><th></th></tr>${L.map(e=>`<tr><td>${e.Date}</td><td>${e.Category}</td><td>${money(e.Amount)}</td><td>${esc(e.Note)}</td><td><button class="btn d x" onclick="delExp('${e.ID}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="5">No expenses</td></tr>'}</table></div>`;
+}
+async function addExp(){try{if(!$('#e-a').value)return toast('Enter amount');await api('addExpense',{date:$('#e-d').value,category:$('#e-c').value,amount:$('#e-a').value,note:$('#e-n').value});toast('Expense added');await load()}catch(e){toast(e.message)}}
+async function delExp(id){if(!confirm('Delete this expense?'))return;try{await api('deleteExpense',{id});await load()}catch(e){toast(e.message)}}
+function expX(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.Expenses),'Expenses');XLSX.writeFile(wb,'expenses.xlsx')}
+async function chPw(){try{await api('changePassword',{current:$('#c-o').value,password:$('#c-n').value});toast('Password changed');$('#c-o').value=$('#c-n').value=''}catch(e){toast(e.message)}}
+async function saveSet(){try{const fe={};document.querySelectorAll('[data-plan]').forEach(i=>{if(i.value)fe[i.dataset.plan]=i.value});
+  await api('saveSettings',{settings:{Phone:$('#g-p').value,Currency:$('#g-c').value,Address:$('#g-a').value,CC:$('#g-cc').value,Reminders:$('#g-r').value,Fees:JSON.stringify(fe)}});toast('Settings saved');await load()}catch(e){toast(e.message)}}
+function set(){
+  const O=S.role==='Owner',s=D.settings,f=fees();
+  $('#main').innerHTML=`<h2>Account</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
+  <div class="card"><h3>${esc(S.email)}</h3><p style="color:var(--mu);margin:6px 0 14px">${esc(S.role)} - ${D.license?'Subscription valid until '+D.license:'Subscription active'}</p>
+  <div class="fg" style="grid-template-columns:1fr"><input id="c-o" type="password" placeholder="Current password"><input id="c-n" type="password" placeholder="New password (minimum 8 characters)"></div>
+  <button class="btn" onclick="chPw()">Change password</button> <button class="btn s" onclick="logout()">Sign out</button></div>
+  ${O?`<div class="card"><h3>Gym settings</h3><div class="fg"><div><label>Phone</label><input id="g-p" value="${esc(s.Phone)}"></div><div><label>Currency</label><input id="g-c" value="${esc(s.Currency)}" placeholder="PKR"></div>
+  <div class="w"><label>Address</label><input id="g-a" value="${esc(s.Address)}"></div>
+  <div><label>Country code (WhatsApp)</label><input id="g-cc" value="${esc(s.CC||'92')}"></div>
+  <div><label>Email reminders to members</label><select id="g-r"><option ${s.Reminders==='ON'?'selected':''}>ON</option><option ${s.Reminders!=='ON'?'selected':''}>OFF</option></select></div>
+  ${Object.keys(PLANS).map(p=>`<div><label>${p} fee</label><input data-plan="${p}" type="number" value="${f[p]||''}"></div>`).join('')}</div>
+  <button class="btn" onclick="saveSet()">Save settings</button></div>`:''}</div>`;
+}
+if(S.tok&&(API_URL||S.url)){$('#login').style.display='none';load()}else authUI('in');
+</script>
+</body>
+</html>
