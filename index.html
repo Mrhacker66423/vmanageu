@@ -34,7 +34,7 @@ th{background:var(--th);font-size:12px;text-transform:uppercase;color:var(--mu);
 input,select,textarea{padding:9px 11px;border:1px solid var(--bd);border-radius:8px;font-size:14px;background:var(--inp);color:var(--tx);width:100%}
 .f{display:flex;gap:10px;flex-wrap:wrap}.f input,.f select{width:auto;min-width:170px}
 .badge{padding:3px 10px;border-radius:20px;font-size:12px;font-weight:600}
-.Active,.Allowed{background:var(--bok);color:var(--ok)}.Expired{background:var(--bwa);color:var(--wa)}.Blocked,.Denied{background:var(--ber);color:var(--er)}
+.Active,.Allowed,.Paid,.Staff{background:var(--bok);color:var(--ok)}.Expired,.Unpaid{background:var(--bwa);color:var(--wa)}.Blocked,.Denied{background:var(--ber);color:var(--er)}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;z-index:9;padding:16px}
 .modal.on{display:flex}.box{background:var(--card);color:var(--tx);border-radius:14px;padding:24px;width:100%;max-width:560px;max-height:92vh;overflow:auto}
 .fg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.fg label{font-size:12px;color:var(--mu);display:block;margin-bottom:4px}.fg .w{grid-column:1/3}
@@ -59,7 +59,8 @@ input,select,textarea{padding:9px 11px;border:1px solid var(--bd);border-radius:
   <button data-v="bill">Billing</button>
   <button data-v="att">Attendance</button>
   <button data-v="expn" id="nav-expn" style="display:none">Expenses</button>
-  <button data-v="staff" id="nav-staff" style="display:none">Staff</button>
+  <button data-v="emp" id="nav-emp" style="display:none">Employees</button>
+  <button data-v="staff" id="nav-staff" style="display:none">Staff Logins</button>
   <button data-v="set">Account</button>
   <button class="thm" onclick="toggleTheme()" style="margin-top:auto"></button>
   <div id="who" style="margin-top:0"></div>
@@ -96,7 +97,7 @@ function toggleTheme(){applyTheme(document.documentElement.dataset.theme==='dark
 applyTheme(document.documentElement.dataset.theme);
 const API_URL='https://script.google.com/macros/s/AKfycbwl3_62Ji8mLGL0bdMDZbjeU6XgXm-dY4bVzVPm2A473t4hfq6iz4j4x_nmVme7oQtTGw/exec';/* provider: yahan client ka Web app URL likh dein, to login par URL nahi poocha jayega */
 const G=()=>D.gym||'Gym';
-let A={},S=JSON.parse(localStorage.getItem('gymcfg')||'{}'),D={Members:[],Bills:[],Attendance:[],Expenses:[],settings:{}},V='dash',editId='';
+let A={},S=JSON.parse(localStorage.getItem('gymcfg')||'{}'),D={Members:[],Bills:[],Attendance:[],StaffAtt:[],Employees:[],Expenses:[],settings:{}},V='dash',editId='';
 
 function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2800)}
 async function api(a,p={},pub=false){
@@ -111,7 +112,7 @@ function save(){localStorage.setItem('gymcfg',JSON.stringify(S))}
 async function load(){try{D=await api('getAll');S.role=D.me.role;S.email=D.me.email;save();shell();render()}catch(e){toast('Error: '+e.message)}}
 function logout(){S={url:S.url};save();$('#login').style.display='flex';authUI('in')}
 function shell(){
-  ['staff','expn'].forEach(k=>$('#nav-'+k).style.display=S.role==='Owner'?'block':'none');
+  ['staff','expn','emp'].forEach(k=>$('#nav-'+k).style.display=S.role==='Owner'?'block':'none');
   $('#who').innerHTML=esc(S.email)+'<br><b>'+esc(S.role)+'</b>'+(D.license?'<br>Plan valid until '+D.license:'');
 }
 function authUI(v,msg=''){
@@ -145,20 +146,20 @@ function closeM(i){$('#'+i).classList.remove('on')}
 document.querySelectorAll('aside button[data-v]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('aside button[data-v]').forEach(x=>x.classList.remove('on'));b.classList.add('on');V=b.dataset.v;render()});
 
-function render(){({dash,mem,bill,att,expn,staff,set})[V]()}
+function render(){({dash,mem,bill,att,expn,emp,staff,set})[V]()}
 
 const money=n=>(D.settings.Currency?D.settings.Currency+' ':'')+Number(n||0).toLocaleString();
 const mk=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
 function dash(){
-  const M=D.Members,O=S.role==='Owner',ym=today().slice(0,7),cnt=s=>M.filter(m=>status(m)===s).length;
-  const rev=k=>D.Bills.filter(b=>b.Date.startsWith(k)).reduce((s,b)=>s+Number(b.Total),0),ex=k=>D.Expenses.filter(e=>e.Date.startsWith(k)).reduce((s,e)=>s+Number(e.Amount),0);
+  const M=D.Members,UP=D.Bills.filter(b=>b.Status==='Unpaid'),O=S.role==='Owner',ym=today().slice(0,7),cnt=s=>M.filter(m=>status(m)===s).length;
+  const rev=k=>D.Bills.filter(b=>b.Status==='Paid'&&(b.PaidDate||b.Date).startsWith(k)).reduce((s,b)=>s+Number(b.Total),0),ex=k=>D.Expenses.filter(e=>e.Date.startsWith(k)).reduce((s,e)=>s+Number(e.Amount),0);
   const ks=[...Array(6)].map((_,i)=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()-5+i);return mk(d)}),vs=ks.map(rev),mx=Math.max(...vs,1);
   const soon=M.filter(m=>m.Expiry&&days(m.Expiry)>=0&&days(m.Expiry)<=7&&m.Access!=='OFF').sort((x,y)=>x.Expiry.localeCompare(y.Expiry));
   const due=M.filter(m=>status(m)==='Expired').sort((x,y)=>y.Expiry.localeCompare(x.Expiry)).slice(0,15);
   const tb=L=>`<div class="tw"><table><tr><th>ID</th><th>Name</th><th>Phone</th><th>Expiry</th><th>Days</th><th></th></tr>${L.map(m=>`<tr><td>${m.ID}</td><td>${esc(m.Name)}</td><td>${esc(m.Phone)}</td><td>${m.Expiry}</td><td>${days(m.Expiry)}</td><td><button class="btn s x" onclick="wa('${m.ID}')">WhatsApp</button><button class="btn x" onclick="goBill('${m.ID}')">Bill</button></td></tr>`).join('')||'<tr><td colspan="6">Nothing here</td></tr>'}</table></div>`;
   const st=(l,v,c='')=>`<div class="card stat"><small>${l}</small><b style="color:${c}">${v}</b></div>`;
-  $('#main').innerHTML=`<h2>${esc(G())} - Dashboard</h2><div class="grid">${st('Total members',M.length)}${st('Active',cnt('Active'),'var(--ok)')}${st('Expired',cnt('Expired'),'var(--wa)')}${st('Blocked',cnt('Blocked'),'var(--er)')}${st('New this month',M.filter(m=>m.Joined.startsWith(ym)).length)}${st('Check-ins today',D.Attendance.filter(x=>x.Date===today()&&x.Result==='Allowed').length)}
-  ${O?st('Revenue this month',money(rev(ym)))+st('Expenses this month',money(ex(ym)))+st('Profit this month',money(rev(ym)-ex(ym)),rev(ym)-ex(ym)<0?'var(--er)':'var(--ok)'):''}</div>
+  $('#main').innerHTML=`<h2>${esc(G())} - Dashboard</h2><div class="grid">${st('Total members',M.length)}${st('Active',cnt('Active'),'var(--ok)')}${st('Expired',cnt('Expired'),'var(--wa)')}${st('Blocked',cnt('Blocked'),'var(--er)')}${st('New this month',M.filter(m=>m.Joined.startsWith(ym)).length)}${st('Member check-ins today',new Set(D.Attendance.filter(x=>x.Date===today()&&x.Result==='Allowed').map(x=>x.MemberID)).size)}${st('Staff present today',new Set(D.Attendance.filter(x=>x.Date===today()&&x.Result==='Staff In').map(x=>x.MemberID)).size)}${st('Unpaid bills',UP.length+(UP.length?' ('+money(UP.reduce((s,b)=>s+Number(b.Total),0))+')':''),'var(--wa)')}
+  ${O?st('Revenue this month (paid)',money(rev(ym)))+st('Expenses this month',money(ex(ym)))+st('Profit this month',money(rev(ym)-ex(ym)),rev(ym)-ex(ym)<0?'var(--er)':'var(--ok)'):''}</div>
   ${O?`<div class="card" style="margin-bottom:22px"><small style="color:var(--mu)">Revenue - last 6 months</small><div class="chart">${ks.map((k,i)=>`<div><i style="height:${vs[i]/mx*110}px"></i>${k.slice(5)}<br>${vs[i]?Number(vs[i]).toLocaleString():''}</div>`).join('')}</div></div>`:''}
   <h3 style="margin-bottom:10px">Expiring in next 7 days</h3>${tb(soon)}<h3 style="margin:22px 0 10px">Expired - payment pending</h3>${tb(due)}`;
 }
@@ -204,7 +205,7 @@ async function del(id){if(!confirm('Delete member '+id+'? This is logged in the 
 function hist(id){
   const m=D.Members.find(x=>x.ID===id),b=D.Bills.filter(x=>x.MemberID===id),a=D.Attendance.filter(x=>x.MemberID===id).slice(-15).reverse();
   $('#m2b').innerHTML=`<h2>${esc(m.Name)} - Record</h2><p style="color:var(--mu);margin-bottom:12px">${m.ID} | ${esc(m.Phone)} | Joined ${m.Joined} | Expiry ${m.Expiry}</p>
-  <h3>Payments</h3><div class="tw"><table><tr><th>Bill</th><th>Date</th><th>Plan</th><th>Total</th><th>Valid to</th></tr>${b.map(x=>`<tr><td>${x.BillNo}</td><td>${x.Date}</td><td>${x.Plan}</td><td>${x.Total}</td><td>${x.To}</td></tr>`).join('')||'<tr><td colspan="5">No payments</td></tr>'}</table></div>
+  <h3>Payments</h3><div class="tw"><table><tr><th>Bill</th><th>Date</th><th>Plan</th><th>Total</th><th>Status</th><th>Valid to</th></tr>${b.map(x=>`<tr><td>${x.BillNo}</td><td>${x.Date}</td><td>${x.Plan}</td><td>${x.Total}</td><td>${x.Status}</td><td>${x.Status==='Paid'?x.To:'-'}</td></tr>`).join('')||'<tr><td colspan="6">No payments</td></tr>'}</table></div>
   <h3 style="margin-top:14px">Last visits</h3><div class="tw"><table><tr><th>Date</th><th>Time</th><th>Result</th></tr>${a.map(x=>`<tr><td>${x.Date}</td><td>${x.Time}</td><td>${x.Result}</td></tr>`).join('')||'<tr><td colspan="3">No visits</td></tr>'}</table></div>
   <br><button class="btn s" onclick="closeM('m2')">Close</button>`;
   $('#m2').classList.add('on');
@@ -215,6 +216,7 @@ function expMem(t){
   else{const d=new jspdf.jsPDF();d.setFontSize(16);d.text(G()+' - Members',14,16);d.autoTable({head:[h],body:rows,startY:22,headStyles:{fillColor:[17,24,39]}});d.save('members.pdf')}
 }
 
+let BF='',busy=false;
 function bill(sel=''){
   $('#main').innerHTML=`<h2>Billing</h2><div class="card" style="margin-bottom:20px"><div class="fg" style="grid-template-columns:repeat(3,1fr)">
   <div><label>Member</label><select id="b-m">${D.Members.map(m=>`<option value="${m.ID}" ${m.ID===sel?'selected':''}>${m.ID} - ${esc(m.Name)}</option>`).join('')}</select></div>
@@ -222,49 +224,101 @@ function bill(sel=''){
   <div><label>Amount</label><input id="b-a" type="number"></div>
   <div><label>Discount</label><input id="b-d" type="number" value="0"></div>
   <div><label>Payment method</label><select id="b-x"><option>Cash</option><option>Card</option><option>Bank transfer</option><option>Mobile wallet</option></select></div>
-  <div style="align-self:end"><button class="btn" style="width:100%" onclick="mkBill()">Generate bill</button></div></div>
-  <small style="color:var(--mu)">Generating a bill extends the member expiry and switches access ON automatically.</small></div>
-  <div class="top"><h3>All bills</h3><button class="btn s" onclick="expBills()">Export all to Excel</button></div>
-  <div class="tw"><table><tr><th>Bill</th><th>Date</th><th>Member</th><th>Plan</th><th>Total</th><th>Method</th><th>Valid to</th><th>Download</th></tr>
-  ${[...D.Bills].reverse().map(b=>`<tr><td>${b.BillNo}</td><td>${b.Date}</td><td>${esc(b.Name)}</td><td>${b.Plan}</td><td>${b.Total}</td><td>${b.Method}</td><td>${b.To}</td>
-  <td><button class="btn s x" onclick="invPdf('${b.BillNo}')">PDF</button><button class="btn s x" onclick="invXls('${b.BillNo}')">Excel</button></td></tr>`).join('')||'<tr><td colspan="8">No bills yet</td></tr>'}</table></div>`;
+  <div><label>Payment status</label><select id="b-s"><option value="0">Unpaid (pay later)</option><option value="1">Paid now</option></select></div>
+  <div style="grid-column:1/4"><button class="btn" style="width:100%" id="b-go" onclick="mkBill()">Generate bill</button></div></div>
+  <small style="color:var(--mu)">A new bill is Unpaid by default. The membership is extended and access switched ON only when the bill is marked Paid. Only paid bills count in revenue and profit.</small></div>
+  <div class="top"><h3>All bills</h3><div class="f"><select id="b-f" onchange="BF=this.value;billRows()"><option value="">All bills</option><option>Unpaid</option><option>Paid</option></select><button class="btn s" onclick="expBills()">Export all to Excel</button></div></div>
+  <div class="tw"><table><thead><tr><th>Bill</th><th>Date</th><th>Member</th><th>Plan</th><th>Total</th><th>Method</th><th>Status</th><th>Valid to</th><th>Actions</th></tr></thead><tbody id="bb"></tbody></table></div>`;
   const fee=()=>{const m=D.Members.find(x=>x.ID===$('#b-m').value);if(m){$('#b-p').value=m.Plan||'Monthly';$('#b-a').value=m.Fee||''}};
   $('#b-m').onchange=fee;$('#b-p').onchange=()=>{const f=fees()[$('#b-p').value];if(f)$('#b-a').value=f};fee();
+  $('#b-f').value=BF;billRows();
+}
+function billRows(){
+  const L=[...D.Bills].reverse().filter(b=>!BF||b.Status===BF),O=S.role==='Owner';
+  $('#bb').innerHTML=L.map(b=>`<tr><td>${b.BillNo}</td><td>${b.Date}</td><td>${esc(b.Name)}</td><td>${b.Plan}</td><td>${b.Total}</td><td>${b.Method}</td><td><span class="badge ${b.Status}">${b.Status}</span></td><td>${b.Status==='Paid'?b.To:'-'}</td>
+  <td>${b.Status==='Unpaid'?`<button class="btn x" onclick="payBill('${b.BillNo}')">Mark paid</button>`:''}<button class="btn s x" onclick="invPdf('${b.BillNo}')">PDF</button><button class="btn s x" onclick="invXls('${b.BillNo}')">Excel</button>${b.Status==='Unpaid'||O?`<button class="btn d x" onclick="delBill('${b.BillNo}')">Delete</button>`:''}</td></tr>`).join('')||'<tr><td colspan="9">No bills</td></tr>';
 }
 function goBill(id){V='bill';document.querySelectorAll('aside button[data-v]').forEach(x=>x.classList.toggle('on',x.dataset.v==='bill'));bill(id)}
 async function mkBill(){
   const p=$('#b-p').value;if(!$('#b-m').value||!$('#b-a').value)return toast('Select member and amount');
-  try{const r=await api('saveBill',{id:$('#b-m').value,plan:p,months:PLANS[p],amount:$('#b-a').value,discount:$('#b-d').value,method:$('#b-x').value});
-    toast('Bill '+r.bill.BillNo+' created');await load();invPdf(r.bill.BillNo)}catch(e){toast(e.message)}
+  if(busy)return;busy=true;$('#b-go').disabled=true;
+  try{const r=await api('saveBill',{id:$('#b-m').value,plan:p,months:PLANS[p],amount:$('#b-a').value,discount:$('#b-d').value,method:$('#b-x').value,paidNow:$('#b-s').value==='1'});
+    toast('Bill '+r.bill.BillNo+(r.bill.Status==='Paid'?' created and paid':' created (unpaid)'));await load();invPdf(r.bill.BillNo)}
+  catch(e){toast(e.message)}finally{busy=false;const g=$('#b-go');if(g)g.disabled=false}
+}
+async function payBill(no){
+  const b=D.Bills.find(x=>x.BillNo===no);
+  if(!confirm('Mark '+no+' ('+money(b.Total)+') as paid?\nThe membership of '+b.Name+' will be extended and access switched ON.'))return;
+  try{await api('markPaid',{billNo:no});toast('Marked as paid');await load()}catch(e){toast(e.message)}
+}
+async function delBill(no){
+  const b=D.Bills.find(x=>x.BillNo===no);
+  if(!confirm('Delete bill '+no+(b.Status==='Paid'?' (PAID - the membership extension will be reversed)':'')+'?\nThis is logged in the Log sheet.'))return;
+  try{const r=await api('deleteBill',{billNo:no});toast(r.note||'Bill deleted');await load()}catch(e){toast(e.message)}
 }
 function invPdf(no){
   const b=D.Bills.find(x=>x.BillNo===no),m=D.Members.find(x=>x.ID===b.MemberID)||{},d=new jspdf.jsPDF();
   d.setFillColor(17,24,39);d.rect(0,0,210,32,'F');d.setTextColor(255);d.setFontSize(20);d.text(G().toUpperCase(),14,15);d.setFontSize(10);d.text('Membership Invoice',14,23);d.text([D.settings.Address,D.settings.Phone].filter(Boolean).join(' | '),14,29);
-  d.setTextColor(0);d.setFontSize(11);d.text('Invoice: '+b.BillNo,140,45);d.text('Date: '+b.Date,140,52);
+  d.setTextColor(0);d.setFontSize(11);d.text('Invoice: '+b.BillNo,140,45);d.text('Date: '+b.Date,140,52);d.text('Status: '+(b.Status==='Paid'?'PAID':'UNPAID'),140,59);
   d.text('Billed to',14,45);d.setFontSize(13);d.text(b.Name,14,52);d.setFontSize(10);d.text('Member ID: '+b.MemberID,14,58);d.text('Phone: '+(m.Phone||'-'),14,64);
-  d.autoTable({startY:74,head:[['Description','Period','Amount']],body:[[b.Plan+' membership',b.From+' to '+b.To,b.Amount]],headStyles:{fillColor:[225,29,72]}});
+  d.autoTable({startY:74,head:[['Description','Period','Amount']],body:[[b.Plan+' membership',(b.Status==='Paid'?b.From+' to '+b.To:b.Months+' month(s) - starts when paid'),b.Amount]],headStyles:{fillColor:[225,29,72]}});
   let y=d.lastAutoTable.finalY+10;d.text('Discount: '+b.Discount,140,y);d.setFontSize(13);d.text('Total: '+money(b.Total),140,y+8);d.setFontSize(10);d.text('Payment method: '+b.Method,14,y);
   d.text('Thank you for being a member.',14,y+30);d.save(no+'.pdf');
 }
 function invXls(no){
   const b=D.Bills.find(x=>x.BillNo===no),wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([[G()],['Invoice',b.BillNo],['Date',b.Date],['Member',b.Name],['Member ID',b.MemberID],['Plan',b.Plan],['From',b.From],['To',b.To],['Amount',b.Amount],['Discount',b.Discount],['Total',b.Total],['Method',b.Method]]),'Invoice');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([[G()],['Invoice',b.BillNo],['Date',b.Date],['Member',b.Name],['Member ID',b.MemberID],['Plan',b.Plan],['From',b.From],['To',b.To],['Amount',b.Amount],['Discount',b.Discount],['Total',b.Total],['Method',b.Method],['Status',b.Status],['Paid on',b.PaidDate||'']]),'Invoice');
   XLSX.writeFile(wb,no+'.xlsx');
 }
 function expBills(){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.Bills),'Bills');XLSX.writeFile(wb,'bills.xlsx')}
 
 function att(){
   const t=D.Attendance.filter(x=>x.Date===today()).reverse();
-  $('#main').innerHTML=`<h2>Attendance and Access Check</h2><div class="card"><div class="f"><input id="a-id" placeholder="Enter Member ID (e.g. M1001)" style="min-width:260px" onkeydown="if(event.key==='Enter')chk()"><button class="btn" onclick="chk()">Check in</button></div><div id="a-r"></div></div>
-  <h3 style="margin:20px 0 10px">Today</h3><div class="tw"><table><tr><th>Time</th><th>ID</th><th>Name</th><th>Result</th></tr>${t.map(x=>`<tr><td>${x.Time}</td><td>${x.MemberID}</td><td>${esc(x.Name)}</td><td><span class="badge ${x.Result.split(' ')[0]}">${x.Result}</span></td></tr>`).join('')||'<tr><td colspan="4">No check-ins today</td></tr>'}</table></div>`;
+  $('#main').innerHTML=`<h2>Attendance and Access Check</h2><div class="card"><div class="f"><input id="a-id" placeholder="Member or Staff ID (M1001 / S1001) or phone" style="min-width:300px" onkeydown="if(event.key==='Enter')chk()"><button class="btn" onclick="chk()">Check in</button></div><div id="a-r"></div>
+  <small style="color:var(--mu);display:block;margin-top:10px">Employees: first scan of the day = In, next scan = Out.</small></div>
+  <h3 style="margin:20px 0 10px">Today</h3><div class="tw"><table><tr><th>Time</th><th>ID</th><th>Name</th><th>Type</th><th>Result</th></tr>${t.map(x=>`<tr><td>${x.Time}</td><td>${x.MemberID}</td><td>${esc(x.Name)}</td><td>${x.Type||'Member'}</td><td><span class="badge ${x.Result.split(' ')[0]}">${x.Result}</span></td></tr>`).join('')||'<tr><td colspan="5">No check-ins today</td></tr>'}</table></div>`;
 }
 async function chk(){
-  let id=$('#a-id').value.trim().toUpperCase();if(!id)return;
-  const fm=D.Members.find(m=>m.ID===id||m.Phone===$('#a-id').value.trim());if(fm)id=fm.ID;
+  const raw=$('#a-id').value.trim();let id=raw.toUpperCase();if(!id)return;
+  const fm=D.Members.find(m=>m.ID===id||m.Phone===raw)||D.Employees.find(e=>e.ID===id||(e.Phone&&e.Phone===raw));if(fm)id=fm.ID;
   try{const r=await api('checkin',{id});const c=r.result.split(' ')[0];
     $('#a-r').innerHTML=`<div class="big badge ${c}" style="display:block">${r.result}${r.name?' - '+esc(r.name):''}</div>`;await load2()}catch(e){toast(e.message)}
 }
 async function load2(){const r=$('#a-r').innerHTML;D=await api('getAll');att();$('#a-r').innerHTML=r}
+
+function emp(){
+  const days={},td={};
+  D.StaffAtt.forEach(x=>{if(x.Result==='Staff In')(days[x.MemberID]=days[x.MemberID]||new Set()).add(x.Date)});
+  D.Attendance.filter(x=>x.Date===today()&&x.Type==='Staff'&&x.Result.indexOf('Staff')===0).forEach(x=>td[x.MemberID]=x);
+  const now=e=>{const x=td[e.ID];return x?(x.Result==='Staff In'?'In since '+x.Time.slice(0,5):'Left at '+x.Time.slice(0,5)):'Not in yet'};
+  $('#main').innerHTML=`<div class="top"><h2 style="margin:0">Employees</h2><button class="btn" onclick="openE()">Add employee</button></div>
+  <p style="color:var(--mu);margin-bottom:12px">Trainers, receptionists, cleaners and all other gym staff. They check in on the Attendance page with their ID (S1001...) or phone number.</p>
+  <div class="tw"><table><tr><th>ID</th><th>Name</th><th>Phone</th><th>Role</th><th>Salary</th><th>Status</th><th>Days this month</th><th>Today</th><th>Actions</th></tr>
+  ${D.Employees.map(e=>`<tr><td>${e.ID}</td><td>${esc(e.Name)}</td><td>${esc(e.Phone)}</td><td>${esc(e.Role)}</td><td>${e.Salary?money(e.Salary):'-'}</td><td><span class="badge ${e.Status==='Left'?'Blocked':'Active'}">${e.Status||'Active'}</span></td><td>${days[e.ID]?days[e.ID].size:0}</td><td>${e.Status==='Left'?'-':now(e)}</td>
+  <td><button class="btn s x" onclick="openE('${e.ID}')">Edit</button><button class="btn s x" onclick="empHist('${e.ID}')">History</button><button class="btn d x" onclick="delEmp('${e.ID}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="9">No employees yet</td></tr>'}</table></div>`;
+}
+function openE(id=''){
+  const e=D.Employees.find(x=>x.ID===id)||{Status:'Active',Joined:today(),Role:''};
+  const f=(k,l,ty='text')=>`<div><label>${l}</label><input id="em-${k}" type="${ty}" value="${esc(e[k])}"${k==='Role'?' list="roles"':''}></div>`;
+  $('#m2b').innerHTML=`<h2>${id?'Edit employee '+id:'Add employee'}</h2><div class="fg">${f('Name','Full name')}${f('Phone','Phone')}${f('Role','Role / designation')}${f('Salary','Monthly salary','number')}${f('Joined','Joined','date')}
+  <div><label>Status</label><select id="em-Status"><option ${e.Status!=='Left'?'selected':''}>Active</option><option ${e.Status==='Left'?'selected':''}>Left</option></select></div>
+  <div class="w"><label>Notes</label><textarea id="em-Notes" rows="2">${esc(e.Notes)}</textarea></div></div>
+  <datalist id="roles"><option>Trainer</option><option>Receptionist</option><option>Cleaner</option><option>Manager</option><option>Security</option></datalist>
+  <button class="btn" onclick="saveEmp('${id}')">Save</button> <button class="btn s" onclick="closeM('m2')">Cancel</button>`;
+  $('#m2').classList.add('on');
+}
+async function saveEmp(id){
+  const m={ID:id};['Name','Phone','Role','Salary','Joined','Status','Notes'].forEach(k=>m[k]=$('#em-'+k).value.trim());
+  if(!m.Name)return toast('Name is required');
+  try{await api('saveEmployee',{emp:m});closeM('m2');toast('Saved');await load()}catch(e){toast(e.message)}
+}
+async function delEmp(id){if(!confirm('Delete employee '+id+'? Past attendance records stay. This is logged in the Log sheet.'))return;try{await api('deleteEmployee',{id});toast('Deleted');await load()}catch(e){toast(e.message)}}
+function empHist(id){
+  const e=D.Employees.find(x=>x.ID===id),a=D.Attendance.filter(x=>x.MemberID===id).slice(-40).reverse();
+  $('#m2b').innerHTML=`<h2>${esc(e.Name)} - Attendance</h2><p style="color:var(--mu);margin-bottom:12px">${e.ID} | ${esc(e.Role)} | ${esc(e.Phone)}</p>
+  <div class="tw"><table><tr><th>Date</th><th>Time</th><th>Result</th></tr>${a.map(x=>`<tr><td>${x.Date}</td><td>${x.Time}</td><td>${x.Result}</td></tr>`).join('')||'<tr><td colspan="3">No records</td></tr>'}</table></div><br><button class="btn s" onclick="closeM('m2')">Close</button>`;
+  $('#m2').classList.add('on');
+}
 
 async function staff(){
   try{
@@ -278,7 +332,7 @@ async function addStaff(){try{await api('addStaff',{email:$('#st-e').value});toa
 async function stSet(email,status){try{await api('setStaffStatus',{email,status});staff()}catch(e){toast(e.message)}}
 async function stDel(email){if(!confirm('Remove '+email+'?'))return;try{await api('removeStaff',{email});staff()}catch(e){toast(e.message)}}
 function fees(){try{return JSON.parse(D.settings.Fees||'{}')}catch(e){return{}}}
-function addM(d,n){const x=new Date(d+'T00:00:00');x.setMonth(x.getMonth()+n);return mk(x)+'-'+String(x.getDate()).padStart(2,'0')}
+function addM(d,n){const p=d.split('-').map(Number),t=p[1]-1+n,y=p[0]+Math.floor(t/12),m=((t%12)+12)%12,l=new Date(y,m+1,0).getDate();return y+'-'+String(m+1).padStart(2,'0')+'-'+String(Math.min(p[2],l)).padStart(2,'0')}
 function planCh(){const p=$('#f-Plan').value,f=fees()[p];if(f)$('#f-Fee').value=f;if(!editId&&$('#f-Joined').value)$('#f-Expiry').value=addM($('#f-Joined').value,PLANS[p])}
 function wa(id){
   const m=D.Members.find(x=>x.ID===id);let p=String(m.Phone||'').replace(/\D/g,'');if(!p)return toast('No phone number');
