@@ -1,0 +1,401 @@
+/* Gym Management - Google Sheets backend
+   Setup: Google Sheet > Extensions > Apps Script > paste this > Deploy > New deployment
+   Type: Web app | Execute as: Me | Who has access: Anyone > Deploy > copy Web app URL */
+
+const GYM_NAME = 'PASHA GYM';   // email aur dashboard mein yahi naam aayega
+const LICENSE_URL = 'https://script.google.com/macros/s/AKfycbzRTH79dfZvqlBP_3hKy4_eQvclLQflmnEPWTrj14Wbi0V-Jwto--oasQMGdeuqLEQf/exec';   // provider ki License sheet ka Web app URL (License.gs). Khali = license check band
+const LICENSE_KEY = 'GYM-7f3a9c21';   // is client ki unique key (License sheet ke Key column wali)
+const HEAD = {
+  Members: ['ID','Name','Phone','Gender','Plan','Fee','Joined','Expiry','Access','Notes','Email'],
+  Bills: ['BillNo','Date','MemberID','Name','Plan','Months','Amount','Discount','Total','Method','From','To','Status','PaidDate','PrevExpiry'],
+  Attendance: ['Date','Time','MemberID','Name','Result','Type'],
+  Users: ['Email','Salt','Hash','Role','Status','Created'],
+  Expenses: ['ID','Date','Category','Amount','Note'],
+  Employees: ['ID','Name','Phone','Role','Salary','Joined','Status','Notes'],
+  Settings: ['Key','Value'],
+  Log: ['Time','User','Action','Details']
+};
+
+const PLANS = { Monthly: 1, Quarterly: 3, 'Half-Yearly': 6, Yearly: 12 };
+const MEMO = {};
+function sh(n) {
+  if (MEMO[n]) return MEMO[n];
+  let s = SpreadsheetApp.getActive().getSheetByName(n);
+  if (!s) {
+    s = SpreadsheetApp.getActive().insertSheet(n);
+    s.getRange('A:Z').setNumberFormat('@');
+    s.appendRow(HEAD[n]);
+    s.setFrozenRows(1);
+    s.getRange(1, 1, 1, HEAD[n].length).setFontWeight('bold').setBackground('#1f2937').setFontColor('#ffffff');
+  } else {
+    const w = HEAD[n].length;   // purani sheet mein naye columns khud add ho jate hain
+    if (s.getRange(1, 1, 1, w).getValues()[0].join() !== HEAD[n].join()) s.getRange(1, 1, 1, w).setValues([HEAD[n]]);
+  }
+  return (MEMO[n] = s);
+}
+function nextNum(n, p) {
+  let m = 1000;
+  rows(n).forEach(r => { const x = parseInt(String(r[HEAD[n][0]]).replace(p, '')); if (x > m) m = x; });
+  return m + 1;
+}
+function getSettings() { const o = {}; rows('Settings').forEach(r => o[r.Key] = r.Value); return o; }
+
+function license() {
+  if (!LICENSE_URL) return { ok: true, expiry: '' };
+  const P = PropertiesService.getScriptProperties();
+  let r = CACHE.get('lic');
+  if (!r) {
+    try {
+      const res = UrlFetchApp.fetch(LICENSE_URL + '?key=' + encodeURIComponent(LICENSE_KEY), { muteHttpExceptions: true, followRedirects: true });
+      const j = JSON.parse(res.getContentText());
+      if (j.ok === undefined) throw new Error('bad');
+      r = JSON.stringify({ ok: j.ok, expiry: j.expiry || '', msg: j.message || '', at: Date.now() });
+      P.setProperty('lic', r);
+    } catch (e) {
+      const last = P.getProperty('lic');   // server na mile to pichla result 3 din tak chalega
+      r = last && Date.now() - JSON.parse(last).at < 3 * 864e5 ? last : JSON.stringify({ ok: false, expiry: '', msg: 'Cannot verify subscription. Please check internet connection.' });
+    }
+    CACHE.put('lic', r, 600);
+  }
+  return JSON.parse(r);
+}
+
+function setup() {   // ek baar run karein: roz raat 2 baje backup aur reminders
+  ScriptApp.getProjectTriggers().forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('dailyJobs').timeBased().everyDays(1).atHour(2).create();
+}
+function dailyJobs() { if (!license().ok) return; backup(); reminders(); }
+function backup() {
+  const ss = SpreadsheetApp.getActive(), it = DriveApp.getFoldersByName('Gym Backups');
+  const dir = it.hasNext() ? it.next() : DriveApp.createFolder('Gym Backups');
+  DriveApp.getFileById(ss.getId()).makeCopy(ss.getName() + ' backup ' + today(), dir);
+  const f = [], fi = dir.getFiles(); while (fi.hasNext()) f.push(fi.next());
+  f.sort((x, y) => y.getDateCreated() - x.getDateCreated()).slice(14).forEach(x => x.setTrashed(true));
+}
+function reminders() {
+  if (getSettings().Reminders !== 'ON') return;
+  rows('Members').forEach(m => {
+    if (!m.Email || m.Access === 'OFF' || !m.Expiry || MailApp.getRemainingDailyQuota() < 5) return;
+    const d = Math.round((new Date(m.Expiry) - new Date(today())) / 864e5);
+    const t = d === 3 ? 'will expire in 3 days' : d === 0 ? 'expires today' : d === -3 ? 'expired 3 days ago' : '';
+    if (t) MailApp.sendEmail(m.Email, GYM_NAME + ' - membership reminder', 'Dear ' + m.Name + ',\n\nYour membership at ' + GYM_NAME + ' ' + t + ' (' + m.Expiry + ').\nPlease renew to continue your access.\n\nThank you.');
+  });
+}
+
+function rows(n) {
+  const v = sh(n).getDataRange().getDisplayValues();
+  const h = v.shift();
+  return v.filter(r => r[0] !== '').map(r => Object.fromEntries(h.map((k, i) => [k, r[i]])));
+}
+let CUR = 'system';
+function log(a, d) { sh('Log').appendRow([now(), CUR, a, d]); }
+function now() { return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm:ss'); }
+function today() { return now().slice(0, 10); }
+function addMonths(d, m) {   // 31 Jan + 1 month = 28/29 Feb (agle mahine mein overflow nahi hota)
+  const p = d.split('-').map(Number), t = p[1] - 1 + Number(m), yy = p[0] + Math.floor(t / 12), mm = ((t % 12) + 12) % 12;
+  const last = new Date(yy, mm + 1, 0).getDate();
+  return yy + '-' + String(mm + 1).padStart(2, '0') + '-' + String(Math.min(p[2], last)).padStart(2, '0');
+}
+function findRow(n, key) {
+  const v = sh(n).getRange(1, 1, sh(n).getLastRow(), 1).getDisplayValues();
+  for (let i = 1; i < v.length; i++) if (v[i][0] === key) return i + 1;
+  return 0;
+}
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function doGet() { return out({ ok: true, msg: 'Gym API running' }); }
+
+const CACHE = CacheService.getScriptCache();
+const PUBLIC = ['register', 'verifyRegister', 'login', 'forgot', 'reset'];
+const OWNER_ONLY = ['deleteMember', 'listStaff', 'addStaff', 'removeStaff', 'setStaffStatus', 'saveSettings', 'addExpense', 'deleteExpense', 'importMembers', 'saveEmployee', 'deleteEmployee'];
+
+function authorize() { SpreadsheetApp.getActive(); MailApp.getRemainingDailyQuota(); DriveApp.getRootFolder(); if (LICENSE_URL) UrlFetchApp.fetch(LICENSE_URL); } // ek baar run karke permissions dein
+
+function rnd() { return Utilities.getUuid().replace(/-/g, ''); }
+function hash(s, salt) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + s)); }
+function getUser(email) { return rows('Users').find(u => u.Email === email); }
+function setUserRow(u) {
+  const s = sh('Users'), line = HEAD.Users.map(k => u[k] || ''), r = findRow('Users', u.Email);
+  if (r) s.getRange(r, 1, 1, line.length).setValues([line]); else s.appendRow(line);
+}
+function validEmail(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e); }
+
+function sendOtp(key, email, purpose, extra) {
+  if (CACHE.get('cd:' + key)) throw new Error('Please wait one minute before requesting another code');
+  const code = String(Math.floor(100000 + Math.random() * 900000)), salt = rnd();
+  CACHE.put(key, JSON.stringify(Object.assign({ salt: salt, code: hash(code, salt), tries: 0 }, extra)), 600);
+  CACHE.put('cd:' + key, '1', 60);
+  MailApp.sendEmail(email, GYM_NAME + ' - verification code',
+    'Your verification code for ' + purpose + ' is ' + code + '.\nIt expires in 10 minutes.\nIf you did not request this, please ignore this email.');
+}
+function checkOtp(key, code) {
+  const raw = CACHE.get(key);
+  if (!raw) throw new Error('Code expired. Please request a new one');
+  const o = JSON.parse(raw);
+  if (o.tries >= 5) { CACHE.remove(key); throw new Error('Too many wrong attempts. Request a new code'); }
+  if (hash(String(code).trim(), o.salt) !== o.code) { o.tries++; CACHE.put(key, JSON.stringify(o), 600); throw new Error('Wrong code'); }
+  CACHE.remove(key);
+  return o;
+}
+function session(email, role) { const t = rnd() + rnd(); CACHE.put('s:' + t, email, 21600); return { ok: true, token: t, email: email, role: role }; }
+
+function pub(b) {
+  const A = b.action, email = String(b.email || '').trim().toLowerCase();
+  if (!validEmail(email)) throw new Error('Enter a valid email');
+  const U = getUser(email), count = rows('Users').length;
+
+  if (A === 'register') {
+    if (String(b.password || '').length < 8) throw new Error('Password must be at least 8 characters');
+    if (U && U.Status === 'Active') throw new Error('Account already exists. Please sign in');
+    if (U && U.Status === 'Disabled') throw new Error('This account is disabled. Contact the owner');
+    if (count && !U) throw new Error('This email has not been added by the owner');
+    const pwSalt = rnd();
+    sendOtp('reg:' + email, email, 'account creation', { pwSalt: pwSalt, pwHash: hash(b.password, pwSalt) });
+    return { ok: true };
+  }
+  if (A === 'verifyRegister') {
+    const o = checkOtp('reg:' + email, b.code);
+    if (U && U.Status !== 'Invited') throw new Error('Account already exists');
+    if (count && !U) throw new Error('Not allowed');
+    const role = U ? U.Role : 'Owner';
+    setUserRow({ Email: email, Salt: o.pwSalt, Hash: o.pwHash, Role: role, Status: 'Active', Created: today() });
+    CUR = email; log('ACCOUNT_CREATED', role);
+    return session(email, role);
+  }
+  if (A === 'login') {
+    const fk = 'fl:' + email, fails = Number(CACHE.get(fk) || 0);
+    if (fails >= 5) throw new Error('Too many failed attempts. Try again in 10 minutes');
+    if (!U || U.Status !== 'Active' || hash(String(b.password || ''), U.Salt) !== U.Hash) {
+      CACHE.put(fk, String(fails + 1), 600);
+      throw new Error(U && U.Status === 'Disabled' ? 'This account is disabled. Contact the owner' : 'Wrong email or password');
+    }
+    CACHE.remove(fk);
+    return session(email, U.Role);
+  }
+  if (A === 'forgot') {
+    if (U && U.Status === 'Active') sendOtp('rst:' + email, email, 'password reset', {});
+    return { ok: true };
+  }
+  if (A === 'reset') {
+    if (String(b.password || '').length < 8) throw new Error('Password must be at least 8 characters');
+    checkOtp('rst:' + email, b.code);
+    if (!U || U.Status !== 'Active') throw new Error('Account not found');
+    const salt = rnd(); U.Salt = salt; U.Hash = hash(b.password, salt); setUserRow(U);
+    CUR = email; log('PASSWORD_RESET', email);
+    return { ok: true };
+  }
+}
+
+function doPost(e) {
+  try {
+    const b = JSON.parse(e.postData.contents);
+    const L = license();
+    if (!L.ok) return out({ error: L.msg || 'Subscription expired. Please contact your software provider.' });
+    const lock = LockService.getScriptLock(); lock.waitLock(20000);
+    try {
+      if (PUBLIC.indexOf(b.action) > -1) return out(pub(b));
+      const em = CACHE.get('s:' + b.token);
+      const U = em && getUser(em);
+      if (!U || U.Status !== 'Active') return out({ error: 'SESSION' });
+      if (OWNER_ONLY.indexOf(b.action) > -1 && U.Role !== 'Owner') return out({ error: 'Owner access required' });
+      CUR = em;
+      return out(run(b, U));
+    } finally { lock.releaseLock(); }
+  } catch (err) { return out({ error: String(err.message || err) }); }
+}
+
+// ---- Bills helpers: purane bills (Status khali) Paid maane jate hain, isliye purana data wese hi rehta hai
+function billStatus(b) { return b.Status === 'Unpaid' ? 'Unpaid' : 'Paid'; }
+function normBill(b) { if (b.Status !== 'Unpaid') { b.Status = 'Paid'; b.PaidDate = b.PaidDate || b.Date; } return b; }
+function billObj(r) {
+  const v = sh('Bills').getRange(r, 1, 1, HEAD.Bills.length).getDisplayValues()[0];
+  return Object.fromEntries(HEAD.Bills.map((k, i) => [k, v[i]]));
+}
+function putBill(r, o) { sh('Bills').getRange(r, 1, 1, HEAD.Bills.length).setValues([HEAD.Bills.map(k => String(o[k] === undefined ? '' : o[k]))]); }
+function payBill(r) {   // bill paid mark: ab membership extend hoti hai, access ON hota hai aur paisa revenue mein ginta hai
+  const bill = billObj(r);
+  if (billStatus(bill) === 'Paid') throw new Error('This bill is already paid');
+  const mr = findRow('Members', bill.MemberID);
+  if (!mr) throw new Error('Member not found. This bill cannot be applied');
+  const ms = sh('Members'), m = ms.getRange(mr, 1, 1, 10).getDisplayValues()[0];
+  const start = m[7] && m[7] > today() ? m[7] : today(), to = addMonths(start, bill.Months);
+  Object.assign(bill, { From: start, To: to, Status: 'Paid', PaidDate: today(), PrevExpiry: m[7] });
+  putBill(r, bill);
+  ms.getRange(mr, 5).setValue(bill.Plan); ms.getRange(mr, 8).setValue(to); ms.getRange(mr, 9).setValue('ON');
+  log('BILL_PAID', bill.BillNo + ' ' + bill.MemberID + ' ' + bill.Total);
+  return bill;
+}
+
+function run(b, U) {
+  const A = b.action;
+  if (A === 'getAll') {
+    const att = rows('Attendance'), own = U.Role === 'Owner', ms = today().slice(0, 8) + '01';
+    return { Members: rows('Members'), Bills: rows('Bills').map(normBill), Attendance: att.slice(-2000), StaffAtt: att.filter(x => x.Type === 'Staff' && x.Date >= ms),
+      Employees: rows('Employees').map(e => own ? e : Object.assign(e, { Salary: '' })), Expenses: own ? rows('Expenses') : [],
+      settings: getSettings(), me: { email: U.Email, role: U.Role }, gym: GYM_NAME, license: license().expiry };
+  }
+
+  if (A === 'saveMember') {
+    const m = b.member, s = sh('Members');
+    if (!m.ID) { m.ID = 'M' + nextNum('Members', 'M'); m.Joined = m.Joined || today(); m.Access = m.Access || 'ON'; }
+    const line = HEAD.Members.map(k => m[k] === undefined ? '' : m[k]);
+    const r = findRow('Members', m.ID);
+    if (r) s.getRange(r, 1, 1, line.length).setValues([line]); else s.appendRow(line);
+    log(r ? 'EDIT_MEMBER' : 'ADD_MEMBER', m.ID + ' ' + m.Name);
+    return { ok: true, ID: m.ID };
+  }
+
+  if (A === 'deleteMember') {
+    const r = findRow('Members', b.id);
+    if (r) { const s = sh('Members'); log('DELETE_MEMBER', s.getRange(r, 1, 1, 10).getDisplayValues()[0].join(' | ')); s.deleteRow(r); }
+    return { ok: true };
+  }
+
+  if (A === 'setAccess') {
+    const r = findRow('Members', b.id);
+    if (r) { sh('Members').getRange(r, 9).setValue(b.access); log('ACCESS_' + b.access, b.id); }
+    return { ok: true };
+  }
+
+  if (A === 'saveBill') {
+    const r = findRow('Members', b.id);
+    if (!r) throw new Error('Member not found');
+    const months = PLANS[b.plan];
+    if (!months) throw new Error('Invalid plan');
+    const amount = Number(b.amount), disc = Number(b.discount || 0);
+    if (!(amount > 0)) throw new Error('Enter a valid amount');
+    if (disc < 0 || disc > amount) throw new Error('Discount cannot be more than the amount');
+    const m = sh('Members').getRange(r, 1, 1, 10).getDisplayValues()[0];
+    const open = rows('Bills').find(x => x.MemberID === m[0] && billStatus(x) === 'Unpaid');
+    if (open) throw new Error('This member already has an unpaid bill (' + open.BillNo + '). Mark it paid or delete it first');
+    const P = PropertiesService.getScriptProperties();   // delete ke baad bhi bill number dobara use nahi hota
+    const seq = Math.max(nextNum('Bills', 'INV-'), Number(P.getProperty('billSeq') || 0) + 1);
+    P.setProperty('billSeq', String(seq));
+    const no = 'INV-' + seq, start = m[7] && m[7] > today() ? m[7] : today(), to = addMonths(start, months);
+    sh('Bills').appendRow([no, today(), m[0], m[1], b.plan, months, amount, disc, amount - disc, b.method, start, to, 'Unpaid', '', '']);
+    log('BILL', no + ' ' + m[0] + ' ' + (amount - disc) + ' unpaid');
+    const bill = b.paidNow ? payBill(findRow('Bills', no)) : billObj(findRow('Bills', no));
+    return { ok: true, bill: bill };
+  }
+
+  if (A === 'markPaid') {
+    const r = findRow('Bills', b.billNo);
+    if (!r) throw new Error('Bill not found');
+    return { ok: true, bill: payBill(r) };
+  }
+
+  if (A === 'deleteBill') {
+    const r = findRow('Bills', b.billNo);
+    if (!r) throw new Error('Bill not found');
+    const bill = billObj(r), paid = billStatus(bill) === 'Paid';
+    if (paid && U.Role !== 'Owner') throw new Error('Only the owner can delete a paid bill');
+    let note = '';
+    if (paid) {   // paid bill delete ho to member ki expiry wapas pehle wali ho jati hai (agar uske baad renew na hua ho)
+      const mr = findRow('Members', bill.MemberID);
+      if (mr) {
+        const ms = sh('Members');
+        if (ms.getRange(mr, 8).getDisplayValue() === bill.To) ms.getRange(mr, 8).setValue(bill.Status ? bill.PrevExpiry : bill.From);
+        else note = 'Bill deleted. Member was renewed again later, so the expiry date was not changed';
+      }
+    }
+    sh('Bills').deleteRow(r);
+    log('DELETE_BILL', [bill.BillNo, bill.MemberID, bill.Total, billStatus(bill)].join(' | '));
+    return { ok: true, note: note };
+  }
+
+  if (A === 'checkin') {
+    const id = String(b.id || '').trim().toUpperCase(), isStaff = /^S\d+$/.test(id), type = isStaff ? 'Staff' : 'Member';
+    const r = findRow(isStaff ? 'Employees' : 'Members', id);
+    let res = 'Denied - not found', name = '';
+    if (r && isStaff) {
+      const e = sh('Employees').getRange(r, 1, 1, HEAD.Employees.length).getDisplayValues()[0]; name = e[1];
+      if (e[6] === 'Left') res = 'Denied - inactive';
+      else {   // pehli scan = In, doosri = Out, teesri = In ...
+        const mine = rows('Attendance').filter(x => x.Date === today() && x.MemberID === id && x.Result.indexOf('Staff') === 0);
+        const last = mine[mine.length - 1], t = now().slice(11).split(':').map(Number);
+        if (last) { const l = last.Time.split(':').map(Number); if ((t[0] * 3600 + t[1] * 60 + t[2]) - (l[0] * 3600 + l[1] * 60 + l[2]) < 60) throw new Error('Already recorded a moment ago'); }
+        res = mine.length % 2 === 0 ? 'Staff In' : 'Staff Out';
+      }
+    } else if (r) {
+      const m = sh('Members').getRange(r, 1, 1, 10).getDisplayValues()[0]; name = m[1];
+      res = m[8] === 'OFF' ? 'Denied - blocked' : (m[7] && m[7] < today() ? 'Denied - expired' : 'Allowed');
+    }
+    sh('Attendance').appendRow([today(), now().slice(11), id, name, res, type]);
+    return { ok: true, result: res, name: name };
+  }
+
+  if (A === 'saveEmployee') {
+    const m = b.emp, s = sh('Employees');
+    if (!String(m.Name || '').trim()) throw new Error('Name is required');
+    if (!m.ID) { m.ID = 'S' + nextNum('Employees', 'S'); m.Joined = m.Joined || today(); m.Status = m.Status || 'Active'; }
+    const line = HEAD.Employees.map(k => m[k] === undefined ? '' : m[k]);
+    const r = findRow('Employees', m.ID);
+    if (r) s.getRange(r, 1, 1, line.length).setValues([line]); else s.appendRow(line);
+    log(r ? 'EDIT_EMPLOYEE' : 'ADD_EMPLOYEE', m.ID + ' ' + m.Name);
+    return { ok: true, ID: m.ID };
+  }
+
+  if (A === 'deleteEmployee') {
+    const r = findRow('Employees', b.id);
+    if (r) { const s = sh('Employees'); log('DELETE_EMPLOYEE', s.getRange(r, 1, 1, 7).getDisplayValues()[0].join(' | ')); s.deleteRow(r); }
+    return { ok: true };
+  }
+  if (A === 'changePassword') {
+    if (hash(String(b.current || ''), U.Salt) !== U.Hash) throw new Error('Current password is wrong');
+    if (String(b.password || '').length < 8) throw new Error('New password must be at least 8 characters');
+    const salt = rnd(); U.Salt = salt; U.Hash = hash(b.password, salt); setUserRow(U);
+    log('PASSWORD_CHANGED', U.Email);
+    return { ok: true };
+  }
+  if (A === 'saveSettings') {
+    const s = sh('Settings');
+    Object.keys(b.settings).forEach(k => {
+      const r = findRow('Settings', k), line = [k, String(b.settings[k])];
+      if (r) s.getRange(r, 1, 1, 2).setValues([line]); else s.appendRow(line);
+    });
+    log('SETTINGS', 'updated');
+    return { ok: true };
+  }
+  if (A === 'addExpense') {
+    if (!(Number(b.amount) > 0)) throw new Error('Enter a valid amount');
+    sh('Expenses').appendRow(['E' + nextNum('Expenses', 'E'), b.date || today(), b.category || 'Other', b.amount, b.note || '']);
+    log('ADD_EXPENSE', b.category + ' ' + b.amount);
+    return { ok: true };
+  }
+  if (A === 'deleteExpense') {
+    const r = findRow('Expenses', b.id);
+    if (r) { sh('Expenses').deleteRow(r); log('DELETE_EXPENSE', b.id); }
+    return { ok: true };
+  }
+  if (A === 'importMembers') {
+    const s = sh('Members'), base = nextNum('Members', 'M');
+    const lines = b.members.filter(m => m.Name).map((m, i) => HEAD.Members.map(k => k === 'ID' ? 'M' + (base + i) : k === 'Access' ? 'ON' : (m[k] === undefined ? '' : String(m[k]))));
+    if (!lines.length) throw new Error('No valid rows');
+    s.getRange(s.getLastRow() + 1, 1, lines.length, lines[0].length).setValues(lines);
+    log('IMPORT_MEMBERS', String(lines.length));
+    return { ok: true, count: lines.length };
+  }
+  if (A === 'listStaff') return { Staff: rows('Users').map(u => ({ Email: u.Email, Role: u.Role, Status: u.Status, Created: u.Created })) };
+
+  if (A === 'addStaff') {
+    const em = String(b.email || '').trim().toLowerCase();
+    if (!validEmail(em)) throw new Error('Enter a valid email');
+    if (getUser(em)) throw new Error('This email already exists');
+    setUserRow({ Email: em, Role: 'Staff', Status: 'Invited', Created: today() });
+    log('ADD_STAFF', em);
+    return { ok: true };
+  }
+  if (A === 'setStaffStatus') {
+    const t = getUser(b.email);
+    if (!t || t.Role === 'Owner' || !t.Hash) throw new Error('Not allowed');
+    t.Status = b.status === 'Disabled' ? 'Disabled' : 'Active'; setUserRow(t);
+    log('STAFF_' + t.Status, t.Email);
+    return { ok: true };
+  }
+  if (A === 'removeStaff') {
+    const t = getUser(b.email), r = findRow('Users', b.email);
+    if (!t || t.Role === 'Owner' || !r) throw new Error('Not allowed');
+    sh('Users').deleteRow(r); log('STAFF_REMOVED', b.email);
+    return { ok: true };
+  }
+  throw new Error('Unknown action');
+}
